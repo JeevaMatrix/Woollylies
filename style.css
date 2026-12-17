@@ -37,3 +37,26 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
 ul{margin:0;padding-left:20px}
 button:disabled{opacity:.5;cursor:default}
 #menu p{margin:0}
+#pulse{position:fixed;inset:0;pointer-events:none}
+#pulse.danger{animation:pulse .8s infinite alternate}
+#pulse.flash{background:#fff;opacity:.75}
+@keyframes pulse{from{box-shadow:inset 0 0 40px #ffcb47}to{box-shadow:inset 0 0 130px #b9123f}}
+#alert{position:fixed;top:22%;left:50%;translate:-50%;width:min(92vw,620px);text-align:center;font:700 1.35rem Fredoka,sans-serif;background:#3b0d1c;color:#ffd96a;border:2px solid #ffcb47;border-radius:14px;padding:10px;pointer-events:none}
+#meters{position:fixed;left:50%;bottom:130px;translate:-50%;padding:8px 14px;white-space:nowrap}
+meter,progress{width:180px;height:14px;accent-color:var(--berry)}
+@media(prefers-reduced-motion:reduce){#pulse.danger{animation:none;box-shadow:inset 0 0 80px #b9123f}#pulse.flash{opacity:.3}}
+.pill{justify-self:start;border:2px solid var(--pine);border-radius:99px;padding:4px 12px;color:inherit;text-decoration:none;background:#fff}
+#menu{max-height:96dvh}
+select{font:inherit;border:2px solid var(--pine);border-radius:10px;padding:3px 8px}
+#how{max-height:90dvh;overflow:auto;width:min(560px,94vw)}
+#how article{background:#fff;border-radius:14px;padding:4px 14px}
+#brief{position:fixed;top:36%;left:50%;translate:-50%;width:min(92vw,460px);padding:20px;text-align:center;font:500 1.2rem Fredoka,sans-serif;pointer-events:none}
+#toasts{position:fixed;inset:auto 12px auto auto;top:70px;margin:0;border:0;padding:0;background:none;overflow:visible;width:min(320px,90vw);pointer-events:none}
+.toast{margin:0 0 8px;padding:10px 14px;border-radius:14px;background:var(--wool);color:var(--pine);border-left:8px solid var(--sky);animation:in .25s}
+.toast.error{border-color:#c4142f}.toast.warning{border-color:var(--butter)}.toast.success{border-color:#2f9e5b}
+@keyframes in{from{translate:30px;opacity:0}}
+.tag{font-size:.75rem;font-weight:800;padding:2px 8px;border-radius:99px;background:#ddd}
+.tag.host{background:var(--butter)}.tag.yes{background:#b9ecc9}
+#log{max-height:70px;overflow:auto;font-size:.8rem;margin:0}
+.spin::after{content:"";display:inline-block;width:18px;height:18px;margin-left:8px;border:3px solid var(--berry);border-top-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn{to{rotate:360deg}}

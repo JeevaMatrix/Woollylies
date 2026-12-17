@@ -36,6 +36,12 @@ export class Flock {
   scatter(seconds) {
     for (const s of this.sheep) if (s.state !== State.DEAD) Object.assign(s, { state: State.DOG_SCATTER, timer: seconds, angle: this.rand() * Math.PI * 2 });
   }
+  startle(x, z) {
+    for (const s of this.sheep) {
+      const p = s.mesh.position;
+      if (s.state !== State.DEAD && Math.hypot(p.x - x, p.z - z) < 8) Object.assign(s, { state: State.DOG_SCATTER, timer: 1.6, angle: Math.atan2(p.x - x, p.z - z) });
+    }
+  }
   whistle(x, z, radius, tx, tz) {
     for (const s of this.sheep) {
       const p = s.mesh.position;

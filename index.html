@@ -3,21 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Woolly Lies</title>
+<title>Big Bad Wool</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@500;800&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","peerjs":"https://esm.sh/peerjs@1.5.4"}}</script>
 </head>
 <body>
 <div id="view"></div>
 
 <main id="menu" class="glass">
-  <h1>Woolly Lies</h1>
+  <a class="pill" href="../">← Back to Projects</a>
+  <h1>Big Bad Wool</h1>
   <p>Wolves hide in the flock. Shepherds hunt them down. 2 to 6 players.</p>
   <label>Your name <input id="name" maxlength="14" value="Player"></label>
   <button id="hostBtn" class="primary">Host a game</button>
   <label>Room code <input id="joinCode" maxlength="10" placeholder="WOOL-A7K2Q"></label>
   <button id="joinBtn">Join a game</button>
+  <button data-how>How to play</button>
   <p id="msg" role="status"></p>
 </main>
 
@@ -25,22 +27,36 @@
   <h2>Lobby</h2>
   <output id="code">Connecting…</output>
   <label>Invite link <input id="link" readonly></label>
+  <button id="copy">Copy invite link</button>
   <ul id="list"></ul>
+  <ul id="log"></ul>
   <fieldset id="settings">
     <label>Wolves <input id="wolves" type="number" min="1" max="3" value="1"></label>
     <label>Shepherds <input id="shepherds" type="number" min="1" max="3" value="1"></label>
     <label>Herd size <span><input id="herd" type="range" min="15" max="100" value="50"> <b id="herdOut">50</b></span></label>
     <label>Sheepdog <input id="dog" type="checkbox" checked></label>
-    <label>Night <input id="night" type="checkbox"></label>
+    <label>Deep night <input id="night" type="checkbox"></label>
+    <label>Round length <select id="duration"><option value="120">2 minutes</option><option value="180" selected>3 minutes</option><option value="300">5 minutes</option></select></label>
+    <label>Wolf hunger <select id="hunger"><option value="20">20s</option><option value="30" selected>30s</option><option value="45">45s</option></select></label>
+    <label>Critical herd loss <select id="loss"><option value="40" selected>40%</option><option value="50">50%</option><option value="60">60%</option></select></label>
+    <label>Shepherd ammo <select id="ammo"><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+    <label>Eagle Eye charges <select id="eagle0" data-key="eagle"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select></label>
+    <label>Fog <select id="fog"><option value="0.6">Light</option><option value="1" selected>Moody</option><option value="1.5">Thick</option></select></label>
+    <label>Fill with AI bots <input id="bots" type="checkbox"></label>
+    <label>My role with bots <select id="role"><option value="random" selected>Random</option><option value="wolf">Wolf</option><option value="shepherd">Shepherd</option></select></label>
   </fieldset>
   <div class="row"><button class="leave">Leave</button><button id="go" class="primary"></button></div>
 </dialog>
 
 <div id="hud" hidden>
+  <div id="pulse"></div>
+  <div id="alert" role="alert"></div>
+  <div id="meters" class="glass"><label id="hungerBox">Hunger <meter id="hunger" max="1" low=".3" high=".6" optimum="1"></meter></label><label id="eagleBox">Eagle Eye <progress id="eagleBar" max="1"></progress></label></div>
   <header class="glass">
     <span id="badge" class="badge"></span>
     <span id="stats"></span>
     <button id="mute"></button>
+    <button data-how aria-label="How to play">?</button>
     <button class="leave">Leave</button>
   </header>
   <p class="help" id="help"></p>
@@ -48,6 +64,7 @@
     <button id="whistle" class="act">Whistle<small>Q</small></button>
     <button id="attack" class="act"><span></span><small>Space</small></button>
     <button id="special" class="act"><span></span><small>E</small></button>
+    <button id="eagle" class="act">Eagle<small>F</small></button>
   </nav>
 </div>
 
@@ -60,6 +77,24 @@
   <div class="row"><button class="leave">Leave</button><button id="again" class="primary"></button></div>
 </dialog>
 
+<dialog id="how" class="glass">
+  <h2>How to play</h2>
+  <article><h3>Winning</h3><p>Wolves win by eating the herd to the critical loss line or removing every shepherd. Shepherds win by removing every wolf or lasting until time runs out. In the final 45s, bites recharge 30% faster.</p></article>
+  <article><h3>Wolf</h3><p>You look like a sheep. Eat before your hunger empties, or you howl and flicker red. Kills give a speed rush. You cannot bite inside a lantern beam. When Eagle Eye sounds, graze or drift with the herd.</p></article>
+  <article><h3>Shepherd</h3><p>Sweep your lantern and whistle to move the flock. Shooting an innocent sheep stuns you. Inspect crime scenes to recharge Eagle Eye, which lifts your view for 7s.</p></article>
+  <table><tbody>
+    <tr><td>Move (shepherd: mouse sideways turns)</td><td>WASD / arrows</td></tr>
+    <tr><td>Bite or shoot</td><td>Click (wolf also Space)</td></tr>
+    <tr><td>Whistle</td><td>Q / right click</td></tr>
+    <tr><td>Graze, inspect or bark</td><td>E</td></tr>
+    <tr><td>Eagle Eye</td><td>F / middle click</td></tr>
+    <tr><td>This guide</td><td>H</td></tr>
+  </tbody></table>
+  <form method="dialog"><button class="primary">Got it</button></form>
+</dialog>
+<div id="brief" class="glass" hidden></div>
+<div id="toasts" popover="manual" aria-live="polite"></div>
+
 <script type="module">
 import { createWorld } from './js/world.js';
 import { Flock } from './js/flock.js';
@@ -70,16 +105,18 @@ import { sfx } from './js/audio.js';
 const $ = id => document.getElementById(id);
 const world = createWorld($('view'));
 const HELP = {
-  shepherd: 'Aim with the mouse. Click or Space shoots, right click or Q whistles, E makes the dog bark.',
-  wolf: 'Click or Space bites, E grazes. You cannot bite in a lantern beam. Red markers show your pack.',
+  shepherd: 'Move the mouse sideways to turn. Click shoots, Q whistles, E inspects or barks, F opens Eagle Eye.',
+  wolf: 'Click or Space bites, E grazes. Eat before your hunger runs out. You cannot bite in a lantern beam. Red markers show your pack.',
   sheep: 'Press E to graze. Stay alive and blend in.'
 };
-let nextBeat = 0, view = null, idle = null, me = null, role = '', ready = false, players = [];
+let frenzy = false, fog = 1, briefTimer, alertUntil = 0, nextBeat = 0, view = null, idle = null, me = null, role = '', ready = false, players = [];
 
 function background() {
   view?.dispose(); view = null;
   idle ||= new Flock(world.scene, world.makeSheep, 50, 1234);
   world.setNight(false);
+  world.setFog(1);
+  $('brief').hidden = true;
 }
 function screen(name) {
   controls.reset(); net.input = { x: 0, z: 0, a: 0 };
@@ -90,33 +127,34 @@ function screen(name) {
     else if (!$(id).open) $(id).showModal();
   }
 }
-const settings = () => ({
-  wolves: Math.min(3, Math.max(1, Math.round(+$('wolves').value) || 1)),
-  shepherds: Math.min(3, Math.max(1, Math.round(+$('shepherds').value) || 1)),
-  herd: +$('herd').value, dog: $('dog').checked, night: $('night').checked
-});
+const FIELDS = ['wolves', 'shepherds', 'herd', 'dog', 'night', 'duration', 'hunger', 'loss', 'ammo', 'eagle0', 'fog', 'bots', 'role'];
+const settings = () => {
+  const s = Object.fromEntries(FIELDS.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : k === 'role' ? $(k).value : +$(k).value]));
+  for (const k of ['wolves', 'shepherds']) s[k] = Math.min(3, Math.max(1, Math.round(s[k]) || 1));
+  s.eagle = s.eagle0;
+  return s;
+};
 function lobbyButton() {
   $('go').textContent = net.isHost ? 'Start match' : ready ? 'Not ready' : 'Ready up';
-  $('go').disabled = net.isHost && !(players.length > 1 && players.every(p => p.ready));
 }
-
 const net = new Net(world, {
   lobby(m) {
     if (view) background();
     players = m.players;
     ready = players.find(p => p.id === m.you)?.ready;
     $('code').textContent = 'WOOL-' + m.code;
+    $('code').classList.remove('spin');
     $('link').value = `${location.origin}${location.pathname}?room=${m.code}`;
     $('list').replaceChildren(...players.map(p => {
       const li = document.createElement('li');
-      li.textContent = `${p.name}${p.id === m.you ? ' (you)' : ''}: ${p.id === 'host' ? 'host' : p.ready ? 'ready' : 'not ready'}`;
+      const tag = document.createElement('span');
+      tag.className = `tag ${p.id === 'host' ? 'host' : p.ready ? 'yes' : ''}`;
+      tag.textContent = p.id === 'host' ? 'HOST' : p.ready ? 'READY ✓' : 'NOT READY';
+      li.append(`${p.name}${p.id === m.you ? ' (you)' : ''} `, tag);
       return li;
     }));
     $('settings').disabled = !net.isHost;
-    if (!net.isHost) {
-      for (const k of ['wolves', 'shepherds', 'herd']) $(k).value = m.settings[k];
-      for (const k of ['dog', 'night']) $(k).checked = m.settings[k];
-    }
+    if (!net.isHost) for (const k of FIELDS) $(k)[$(k).type === 'checkbox' ? 'checked' : 'value'] = k === 'eagle0' ? m.settings.eagle : m.settings[k];
     $('herdOut').textContent = m.settings.herd;
     lobbyButton();
     screen('lobby');
@@ -124,7 +162,15 @@ const net = new Net(world, {
   start(m) {
     idle?.dispose(); idle = null;
     view?.dispose();
+    world.setDetail(m.settings.herd);
     view = new View(world, m);
+    frenzy = false; fog = m.settings.fog;
+    world.setFog(fog);
+    $('brief').textContent = `You are a ${m.role}. ` + ({ wolf: 'Eat the flock without being spotted. Click or Space bites, E grazes.', shepherd: 'Find the wolves. Click shoots, Q whistles, E inspects, F is Eagle Eye.', sheep: 'Survive and help the shepherds. E grazes.' })[m.role];
+    $('brief').hidden = false;
+    clearTimeout(briefTimer);
+    briefTimer = setTimeout(() => $('brief').hidden = true, 4000);
+    if (m.role === 'shepherd') sfx.play('click');
     role = m.role; me = null;
     world.setNight(m.settings.night);
     $('badge').textContent = role[0].toUpperCase() + role.slice(1);
@@ -135,6 +181,10 @@ const net = new Net(world, {
     $('attack').querySelector('span').textContent = role === 'wolf' ? 'Bite' : 'Shoot';
     $('special').querySelector('span').textContent = role === 'shepherd' ? 'Bark' : 'Graze';
     $('special').hidden = role === 'shepherd' && !m.settings.dog;
+    $('eagle').hidden = $('eagleBox').hidden = role !== 'shepherd';
+    $('hungerBox').hidden = role !== 'wolf';
+    $('meters').hidden = role === 'sheep';
+    alertUntil = 0;
     screen('match');
   },
   s(m) {
@@ -144,19 +194,38 @@ const net = new Net(world, {
     for (const [kind, x, z] of m.e) {
       const near = here ? Math.max(.2, 1 - Math.hypot(x - here.x, z - here.z) / 45) : 1;
       if (kind === 'mark') continue;
+      if (kind === 'eagle' && role !== 'wolf') { sfx.play('click'); sfx.play('eagle'); continue; }
+      const say = text => { $('alert').textContent = text; alertUntil = performance.now() + (kind === 'eagle' ? 7000 : 3000); };
+      if (kind === 'eagle') { say('⚠ SHEPHERD EAGLE EYE ACTIVE (7s) — ACT LIKE A SHEEP!'); sfx.play('alarm'); continue; }
+      if (kind === 'oops') { say('A Shepherd shot an innocent sheep!'); sfx.play('baa', near); continue; }
+      if (kind === 'chomp') sfx.play('baa', near * .35);
       sfx.play(kind === 'poof' ? 'puff' : kind, near);
       if (kind === 'shot') world.shake(.3 * near);
       if (kind === 'bark') world.shake(.45 * near);
     }
     if (Math.random() < .02) sfx.play('baa', .25 + Math.random() * .4);
-    if (me.alive && me.near > .2 && performance.now() > nextBeat) {
-      sfx.play('heart', .4 + me.near * .6);
-      nextBeat = performance.now() + 1200 - me.near * 700;
+    const tension = role === 'wolf' ? Math.max(me.near, me.secs < 8 ? 1 - me.secs / 10 : 0) : 0;
+    if (me.alive && tension > .2 && performance.now() > nextBeat) {
+      sfx.play('heart', .4 + tension * .6);
+      nextBeat = performance.now() + 1200 - tension * 750;
+    }
+    if (m.fz && !frenzy) {
+      frenzy = true;
+      world.setFog(fog * 1.25);
+      $('alert').textContent = 'DUSK APPROACHING — FINAL 45s!';
+      alertUntil = performance.now() + 4000;
     }
     const time = `${Math.floor(m.left / 60)}:${String(m.left % 60).padStart(2, '0')}`;
     $('stats').textContent = `${time}, eaten ${m.eaten}/${m.quota}${role === 'shepherd' ? `, shots ${me.ammo}` : ''}${me.lit ? ', lit: cannot bite' : ''}${me.graze ? ', grazing' : ''}${me.alive ? '' : ', you died'}`;
     $('attack').style.setProperty('--cd', me.cb / (role === 'wolf' ? 6 : me.cb > 1 ? 10 : 1));
     $('whistle').style.setProperty('--cd', me.cw / 8);
+    $('hunger').value = me.food;
+    $('eagleBar').value = me.eagle ? me.eagle / 7 : Math.min(1, me.charge);
+    $('eagleBox').firstChild.textContent = me.eagle ? `Eagle Eye ${Math.ceil(me.eagle)}s ` : `Eagle Eye x${Math.floor(me.charge)} `;
+    $('eagle').disabled = me.charge < 1 || me.eagle > 0;
+    $('special').querySelector('span').textContent = role !== 'shepherd' ? 'Graze' : me.clue ? 'Inspect' : 'Bark';
+    $('special').hidden = role === 'shepherd' && !view.dog && !me.clue;
+    $('pulse').className = me.stun > 2.5 ? 'flash' : me.panic ? 'danger' : role === 'wolf' && $('alert').textContent.includes('EAGLE') && performance.now() < alertUntil ? 'danger' : '';
     $('special').style.setProperty('--cd', me.cs / 15);
   },
   end(m) {
@@ -179,13 +248,19 @@ const net = new Net(world, {
     $('again').disabled = !net.isHost;
     screen('score');
   },
-  fail(text) { background(); screen('menu'); $('msg').textContent = text; }
+  fail(text) { background(); screen('menu'); $('msg').textContent = text; showToast(text, 'error'); },
+  note(m) {
+    showToast(m.msg, m.type);
+    const li = document.createElement('li');
+    li.textContent = m.msg;
+    $('log').prepend(li);
+  }
 });
 
 const playerName = () => $('name').value.trim() || 'Player';
 function openLobby() {
   $('msg').textContent = ''; $('code').textContent = 'Connecting…'; $('link').value = '';
-  $('list').replaceChildren(); players = []; ready = false;
+  $('list').replaceChildren(); $('log').replaceChildren(); $('code').classList.add('spin'); players = []; ready = false;
   lobbyButton(); screen('lobby');
 }
 $('hostBtn').onclick = () => { net.host(playerName(), settings()); $('settings').disabled = false; openLobby(); };
@@ -195,10 +270,36 @@ $('joinBtn').onclick = () => {
   net.join(code, playerName()); $('settings').disabled = true; openLobby();
 };
 $('settings').oninput = () => { $('herdOut').textContent = $('herd').value; net.setSettings(settings()); };
-$('go').onclick = () => net.isHost ? net.start() : net.setReady(!ready);
+$('go').onclick = () => {
+  if (!net.isHost) return net.setReady(!ready);
+  if (players.length < 2 && !$('bots').checked) return showToast("Need at least 2 players to start! Share your Room Code or enable 'Fill with AI Bots' to test solo.", 'error');
+  const waiting = players.filter(p => !p.ready).map(p => p.name);
+  if (waiting.length) return showToast(`Not ready yet: ${waiting.join(', ')}`, 'warning');
+  net.start();
+};
 const muteLabel = () => $('mute').textContent = sfx.muted ? 'Unmute' : 'Mute';
 muteLabel();
 $('mute').onclick = () => { sfx.toggle(); muteLabel(); };
+document.querySelectorAll('[data-how]').forEach(b => b.onclick = () => $('how').showModal());
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyH' || e.repeat || e.target.matches('input, select')) return;
+  $('how').open ? $('how').close() : $('how').showModal();
+});
+function showToast(msg, type = 'info') {
+  const box = $('toasts'), item = document.createElement('p');
+  item.className = `toast ${type}`;
+  item.textContent = msg;
+  box.append(item);
+  while (box.children.length > 4) box.firstChild.remove();
+  try { box.hidePopover(); box.showPopover(); } catch {}
+  setTimeout(() => item.remove(), 4500);
+}
+$('copy').onclick = async () => {
+  if (!$('link').value) return showToast('The room is still connecting.', 'warning');
+  try { await navigator.clipboard.writeText($('link').value); showToast('Invite link copied.', 'success'); }
+  catch { $('link').select(); showToast('Copy the selected link with Ctrl+C.', 'warning'); }
+};
+$('settings').onchange = () => net.note('Match settings changed.');
 $('again').onclick = () => net.rematch();
 const leave = () => { net.leave(); background(); screen('menu'); };
 document.querySelectorAll('.leave').forEach(b => b.onclick = leave);
@@ -207,9 +308,9 @@ $('score').oncancel = e => e.preventDefault();
 $('link').onclick = () => $('link').select();
 const controls = createControls($('view'), world, {
   act: (type, aim) => net.action(type, aim && { x: aim.x, z: aim.z }),
-  active: () => !$('hud').hidden && !$('score').open
+  active: () => !$('hud').hidden && !$('score').open && !$('how').open
 });
-for (const [id, type] of [['whistle', 'whistle'], ['attack', 'attack'], ['special', 'special']]) $(id).onclick = () => controls.fire(type);
+for (const [id, type] of [['whistle', 'whistle'], ['attack', 'attack'], ['special', 'special'], ['eagle', 'eagle']]) $(id).onclick = () => controls.fire(type);
 
 const invite = roomCode(new URLSearchParams(location.search).get('room') || '');
 if (invite) { $('joinCode').value = 'WOOL-' + invite; $('msg').textContent = 'Enter your name, then join.'; }
@@ -217,10 +318,12 @@ background();
 let last = performance.now();
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .1); last = now;
-  net.input = controls.read(view?.self?.position);
+  net.input = controls.read(view?.self?.position, view ? role : '', dt);
   idle?.update(dt);
   view?.frame(dt);
-  world.follow(view?.self?.position || { x: 0, z: 0 }, dt);
+  $('alert').hidden = performance.now() > alertUntil;
+  const mode = !view ? 'menu' : role === 'shepherd' && me?.alive ? (me.eagle ? 'eagle' : 'shepherd') : role;
+  world.follow(view?.self?.position || { x: 0, z: 0 }, dt, mode, controls.yaw);
   world.render();
   requestAnimationFrame(frame);
 }

@@ -26,17 +26,20 @@ export class View {
     this.fx = new Effects(world.scene);
     this.first = true;
   }
-  move(mesh, x, z, a, k, dt) {
-    const dx = x - mesh.position.x, dz = z - mesh.position.z, u = mesh.userData;
+  move(mesh, x, z, a, k, dt, graze) {
+    const dx = x - mesh.position.x, dz = z - mesh.position.z;
     mesh.position.x += dx * k;
     mesh.position.z += dz * k;
     mesh.rotation.y += turn(mesh.rotation.y, a) * k;
-    u.phase += dt * 14;
-    u.body.position.y = Math.hypot(dx, dz) > .08 ? Math.abs(Math.sin(u.phase)) * .22 : 0;
+    this.world.pose(mesh, Math.hypot(dx, dz) > .08, graze, dt);
   }
   receive(snap) {
     this.snap = snap;
-    snap.e.forEach(e => this.fx.add(...e));
+    snap.e.forEach(e => {
+      this.fx.add(...e);
+      const biter = e[0] === 'chomp' && this.players.get(e[3]);
+      if (biter) biter.userData.lunge = .5;
+    });
     this.fx.shots(snap.n);
   }
   frame(dt) {
@@ -53,16 +56,16 @@ export class View {
         this.flock.killNearest(x, z, .01);
         return;
       }
-      this.move(sheep.mesh, x, z, a, k, dt);
-      sheep.mesh.userData.head.position.y = state === State.IDLE_GRAZE ? .55 : .95;
+      this.move(sheep.mesh, x, z, a, k, dt, state === State.IDLE_GRAZE);
     });
     const present = new Set();
-    for (const [id, x, z, a, alive, wolfDied, graze] of s.p) {
+    for (const [id, x, z, a, alive, wolfDied, graze, panic] of s.p) {
       const mesh = this.players.get(id);
       if (!mesh) continue;
       present.add(id);
-      this.move(mesh, x, z, a, k, dt);
-      if (mesh.userData.head) mesh.userData.head.position.y = graze ? .55 : .95;
+      this.move(mesh, x, z, a, k, dt, graze);
+      this.world.flicker(mesh, panic && performance.now() % 300 < 150);
+      if (panic && Math.random() < .25) this.fx.add('smoke', mesh.position.x, mesh.position.z);
       if (mesh.userData.lantern) mesh.userData.lantern.visible = alive;
       if (!alive && !mesh.rotation.z) {
         mesh.rotation.z = Math.PI / 2;
@@ -136,6 +139,7 @@ export class Net {
       }
       this.clients.set(id, { conn, seen: performance.now() });
       this.roster.push({ id, name: String(m.name).slice(0, 14) || 'Player', ready: false });
+      this.note(`${this.roster.at(-1).name} joined the room.`, 'success');
       return this.lobby();
     }
     if (!client) return;
@@ -164,19 +168,22 @@ export class Net {
   lobby() {
     for (const p of this.roster) this.send(p.id, { t: 'lobby', players: this.roster, settings: this.settings, code: this.code, you: p.id, phase: this.phase });
   }
-  drop(id) {
+  note(msg, type = 'info') { if (this.isHost && this.peer) this.roster.forEach(p => this.send(p.id, { t: 'note', msg, type })); }
+  drop(id, why = 'left') {
     const client = this.clients.get(id);
     if (!client) return;
     this.clients.delete(id);
     client.conn.close();
+    const gone = this.roster.find(p => p.id === id)?.name;
     this.roster = this.roster.filter(p => p.id !== id);
     this.inputs.delete(id);
     this.match?.players.delete(id);
+    this.note(`${gone} ${why}.`, 'warning');
     if (this.phase === 'lobby') this.lobby();
   }
   setSettings(s) { if (this.isHost && this.phase === 'lobby') { this.settings = s; this.lobby(); } }
   setReady(ready) { if (this.conn?.open) this.conn.send({ t: 'ready', ready }); }
-  get canStart() { return this.isHost && this.roster.length > 1 && this.roster.every(p => p.ready); }
+  get canStart() { return this.isHost && (this.roster.length > 1 || this.settings.bots) && this.roster.every(p => p.ready); }
   start() {
     if (!this.canStart || this.phase !== 'lobby') return;
     this.phase = 'match';
@@ -206,7 +213,7 @@ export class Net {
       if (this.conn?.open) this.conn.send({ t: 'input', moveVec: this.input, lookAngle: this.input.a });
       return;
     }
-    for (const [id, c] of this.clients) if (now - c.seen > TIMEOUT) this.drop(id);
+    for (const [id, c] of this.clients) if (now - c.seen > TIMEOUT) this.drop(id, 'disconnected');
     if (this.phase !== 'match') {
       if (++this.count % 20 === 0) this.roster.forEach(p => p.id !== 'host' && this.send(p.id, { t: 'ping' }));
       return;
@@ -215,7 +222,7 @@ export class Net {
     this.inputs.set('host', this.input);
     match.step(dt, this.inputs);
     const snap = match.snapshot(), result = match.result();
-    for (const p of match.players.values()) this.send(p.id, { ...snap, me: match.me(p) });
+    for (const p of match.players.values()) this.send(p.id, { ...snap, e: snap.e.filter(e => e[0] !== 'eagle' || p.role === 'wolf' || e[3] === p.id), me: match.me(p) });
     if (!result) return;
     const rows = match.rows();
     for (const p of match.players.values()) this.send(p.id, { t: 'end', ...result, ...match.summary(), rows, won: (p.role === 'wolf') === (result.winner === 'Wolves') });
