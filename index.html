@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Woolly Lies</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@500;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","peerjs":"https://esm.sh/peerjs@1.5.4"}}</script>
+</head>
+<body>
+<div id="view"></div>
+
+<main id="menu" class="glass">
+  <h1>Woolly Lies</h1>
+  <p>Wolves hide in the flock. Shepherds hunt them down. 2 to 6 players.</p>
+  <label>Your name <input id="name" maxlength="14" value="Player"></label>
+  <button id="hostBtn" class="primary">Host a game</button>
+  <label>Room code <input id="joinCode" maxlength="10" placeholder="WOOL-A7K2Q"></label>
+  <button id="joinBtn">Join a game</button>
+  <p id="msg" role="status"></p>
+</main>
+
+<dialog id="lobby" class="glass">
+  <h2>Lobby</h2>
+  <output id="code">Connecting…</output>
+  <label>Invite link <input id="link" readonly></label>
+  <ul id="list"></ul>
+  <fieldset id="settings">
+    <label>Wolves <input id="wolves" type="number" min="1" max="3" value="1"></label>
+    <label>Shepherds <input id="shepherds" type="number" min="1" max="3" value="1"></label>
+    <label>Herd size <span><input id="herd" type="range" min="15" max="100" value="50"> <b id="herdOut">50</b></span></label>
+    <label>Sheepdog <input id="dog" type="checkbox" checked></label>
+    <label>Night <input id="night" type="checkbox"></label>
+  </fieldset>
+  <div class="row"><button class="leave">Leave</button><button id="go" class="primary"></button></div>
+</dialog>
+
+<div id="hud" hidden>
+  <header class="glass">
+    <span id="badge" class="badge"></span>
+    <span id="stats"></span>
+    <button id="mute"></button>
+    <button class="leave">Leave</button>
+  </header>
+  <p class="help" id="help"></p>
+  <nav>
+    <button id="whistle" class="act">Whistle<small>Q</small></button>
+    <button id="attack" class="act"><span></span><small>Space</small></button>
+    <button id="special" class="act"><span></span><small>E</small></button>
+  </nav>
+</div>
+
+<dialog id="score" class="glass">
+  <h2 id="winner"></h2>
+  <p id="why"></p>
+  <p id="reveal"></p>
+  <table><tbody id="awards"></tbody></table>
+  <table><tbody id="rows"></tbody></table>
+  <div class="row"><button class="leave">Leave</button><button id="again" class="primary"></button></div>
+</dialog>
+
+<script type="module">
+import { createWorld } from './js/world.js';
+import { Flock } from './js/flock.js';
+import { Net, View, roomCode } from './js/network.js';
+import { createControls } from './js/gameplay.js';
+import { sfx } from './js/audio.js';
+
+const $ = id => document.getElementById(id);
+const world = createWorld($('view'));
+const HELP = {
+  shepherd: 'Aim with the mouse. Click or Space shoots, right click or Q whistles, E makes the dog bark.',
+  wolf: 'Click or Space bites, E grazes. You cannot bite in a lantern beam. Red markers show your pack.',
+  sheep: 'Press E to graze. Stay alive and blend in.'
+};
+let nextBeat = 0, view = null, idle = null, me = null, role = '', ready = false, players = [];
+
+function background() {
+  view?.dispose(); view = null;
+  idle ||= new Flock(world.scene, world.makeSheep, 50, 1234);
+  world.setNight(false);
+}
+function screen(name) {
+  controls.reset(); net.input = { x: 0, z: 0, a: 0 };
+  $('menu').hidden = name !== 'menu';
+  $('hud').hidden = name !== 'match' && name !== 'score';
+  for (const id of ['lobby', 'score']) {
+    if (id !== name) $(id).close();
+    else if (!$(id).open) $(id).showModal();
+  }
+}
+const settings = () => ({
+  wolves: Math.min(3, Math.max(1, Math.round(+$('wolves').value) || 1)),
+  shepherds: Math.min(3, Math.max(1, Math.round(+$('shepherds').value) || 1)),
+  herd: +$('herd').value, dog: $('dog').checked, night: $('night').checked
+});
+function lobbyButton() {
+  $('go').textContent = net.isHost ? 'Start match' : ready ? 'Not ready' : 'Ready up';
+  $('go').disabled = net.isHost && !(players.length > 1 && players.every(p => p.ready));
+}
+
+const net = new Net(world, {
+  lobby(m) {
+    if (view) background();
+    players = m.players;
+    ready = players.find(p => p.id === m.you)?.ready;
+    $('code').textContent = 'WOOL-' + m.code;
+    $('link').value = `${location.origin}${location.pathname}?room=${m.code}`;
+    $('list').replaceChildren(...players.map(p => {
+      const li = document.createElement('li');
+      li.textContent = `${p.name}${p.id === m.you ? ' (you)' : ''}: ${p.id === 'host' ? 'host' : p.ready ? 'ready' : 'not ready'}`;
+      return li;
+    }));
+    $('settings').disabled = !net.isHost;
+    if (!net.isHost) {
+      for (const k of ['wolves', 'shepherds', 'herd']) $(k).value = m.settings[k];
+      for (const k of ['dog', 'night']) $(k).checked = m.settings[k];
+    }
+    $('herdOut').textContent = m.settings.herd;
+    lobbyButton();
+    screen('lobby');
+  },
+  start(m) {
+    idle?.dispose(); idle = null;
+    view?.dispose();
+    view = new View(world, m);
+    role = m.role; me = null;
+    world.setNight(m.settings.night);
+    $('badge').textContent = role[0].toUpperCase() + role.slice(1);
+    $('badge').dataset.role = role;
+    $('help').textContent = 'Move: WASD, arrows or drag. ' + HELP[role];
+    $('whistle').hidden = role !== 'shepherd';
+    $('attack').hidden = role === 'sheep';
+    $('attack').querySelector('span').textContent = role === 'wolf' ? 'Bite' : 'Shoot';
+    $('special').querySelector('span').textContent = role === 'shepherd' ? 'Bark' : 'Graze';
+    $('special').hidden = role === 'shepherd' && !m.settings.dog;
+    screen('match');
+  },
+  s(m) {
+    if (!view) return;
+    view.receive(m); me = m.me;
+    const here = view.self?.position;
+    for (const [kind, x, z] of m.e) {
+      const near = here ? Math.max(.2, 1 - Math.hypot(x - here.x, z - here.z) / 45) : 1;
+      if (kind === 'mark') continue;
+      sfx.play(kind === 'poof' ? 'puff' : kind, near);
+      if (kind === 'shot') world.shake(.3 * near);
+      if (kind === 'bark') world.shake(.45 * near);
+    }
+    if (Math.random() < .02) sfx.play('baa', .25 + Math.random() * .4);
+    if (me.alive && me.near > .2 && performance.now() > nextBeat) {
+      sfx.play('heart', .4 + me.near * .6);
+      nextBeat = performance.now() + 1200 - me.near * 700;
+    }
+    const time = `${Math.floor(m.left / 60)}:${String(m.left % 60).padStart(2, '0')}`;
+    $('stats').textContent = `${time}, eaten ${m.eaten}/${m.quota}${role === 'shepherd' ? `, shots ${me.ammo}` : ''}${me.lit ? ', lit: cannot bite' : ''}${me.graze ? ', grazing' : ''}${me.alive ? '' : ', you died'}`;
+    $('attack').style.setProperty('--cd', me.cb / (role === 'wolf' ? 6 : me.cb > 1 ? 10 : 1));
+    $('whistle').style.setProperty('--cd', me.cw / 8);
+    $('special').style.setProperty('--cd', me.cs / 15);
+  },
+  end(m) {
+    $('winner').textContent = `${m.winner} win`;
+    $('why').textContent = m.why;
+    $('reveal').textContent = `${m.wolves.length > 1 ? 'The wolves were' : 'The wolf was'} ${m.wolves.join(' and ') || 'gone before the end'}.`;
+    const fill = (id, list) => $(id).replaceChildren(...list.map(cells => {
+      const tr = document.createElement('tr');
+      cells.forEach(c => tr.insertCell().textContent = c);
+      return tr;
+    }));
+    fill('awards', m.awards);
+    sfx.play(m.won ? 'win' : 'lose');
+    $('rows').replaceChildren(...m.rows.map(cells => {
+      const tr = document.createElement('tr');
+      cells.forEach(c => tr.insertCell().textContent = c);
+      return tr;
+    }));
+    $('again').textContent = net.isHost ? 'Play again' : 'Waiting for host';
+    $('again').disabled = !net.isHost;
+    screen('score');
+  },
+  fail(text) { background(); screen('menu'); $('msg').textContent = text; }
+});
+
+const playerName = () => $('name').value.trim() || 'Player';
+function openLobby() {
+  $('msg').textContent = ''; $('code').textContent = 'Connecting…'; $('link').value = '';
+  $('list').replaceChildren(); players = []; ready = false;
+  lobbyButton(); screen('lobby');
+}
+$('hostBtn').onclick = () => { net.host(playerName(), settings()); $('settings').disabled = false; openLobby(); };
+$('joinBtn').onclick = () => {
+  const code = roomCode($('joinCode').value);
+  if (code.length !== 5) { $('msg').textContent = 'Enter the 5-character room code.'; return; }
+  net.join(code, playerName()); $('settings').disabled = true; openLobby();
+};
+$('settings').oninput = () => { $('herdOut').textContent = $('herd').value; net.setSettings(settings()); };
+$('go').onclick = () => net.isHost ? net.start() : net.setReady(!ready);
+const muteLabel = () => $('mute').textContent = sfx.muted ? 'Unmute' : 'Mute';
+muteLabel();
+$('mute').onclick = () => { sfx.toggle(); muteLabel(); };
+$('again').onclick = () => net.rematch();
+const leave = () => { net.leave(); background(); screen('menu'); };
+document.querySelectorAll('.leave').forEach(b => b.onclick = leave);
+$('lobby').oncancel = e => { e.preventDefault(); leave(); };
+$('score').oncancel = e => e.preventDefault();
+$('link').onclick = () => $('link').select();
+const controls = createControls($('view'), world, {
+  act: (type, aim) => net.action(type, aim && { x: aim.x, z: aim.z }),
+  active: () => !$('hud').hidden && !$('score').open
+});
+for (const [id, type] of [['whistle', 'whistle'], ['attack', 'attack'], ['special', 'special']]) $(id).onclick = () => controls.fire(type);
+
+const invite = roomCode(new URLSearchParams(location.search).get('room') || '');
+if (invite) { $('joinCode').value = 'WOOL-' + invite; $('msg').textContent = 'Enter your name, then join.'; }
+background();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, .1); last = now;
+  net.input = controls.read(view?.self?.position);
+  idle?.update(dt);
+  view?.frame(dt);
+  world.follow(view?.self?.position || { x: 0, z: 0 }, dt);
+  world.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
